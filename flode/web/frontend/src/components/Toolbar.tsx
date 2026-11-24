@@ -218,7 +218,7 @@ export function StopTimeInput({ disabled }: StopTimeInputProps): JSX.Element {
             setDraft(formatToolbarTEnd(tEnd));
           }
         }}
-        className="h-6 w-16 rounded border border-slate-300 px-1.5 text-right font-mono text-[11px] tabular-nums text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+        className="h-6 w-16 rounded border border-slate-300 px-1.5 text-right font-mono text-[11px] tabular-nums text-slate-800 placeholder:font-sans placeholder:text-[14px] placeholder:text-slate-500 focus:border-blue-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
         data-testid="toolbar-stop-time"
         aria-label={t("toolbar.stop_time")}
       />
