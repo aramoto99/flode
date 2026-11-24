@@ -74,8 +74,15 @@ import {
 import { JunctionDots } from "./JunctionDots";
 import { resolveJunctions } from "../lib/branchJunctions";
 import {
+  type BlockSize,
+  newBlockSize,
+  snapCenterToGrid,
+  snapNewBlockPosition,
+} from "../lib/gridSnap";
+import {
   isPlaceholderType,
   lastSeenBlockMetadata,
+  type RegistryIndex,
   rememberBlockMetadata,
   userBlockMetaOf,
 } from "../lib/userBlockModel";
@@ -278,6 +285,31 @@ export function DiagramCanvas({
     nodes: BlockNode[];
     selectedEdgeIds: readonly string[];
   }>({ edges: [], nodes: [], selectedEdgeIds: [] });
+  // マウスでノード / 選択範囲をドラッグ中か。ドラッグ終了時の最終 position 通知は
+  // ``dragging: false`` で届く (onNodeDragStop より前) ため、それも吸着させるのに使う。
+  const mouseDraggingRef = useRef(false);
+  // ドラッグ中にノードが消える (削除 / スコープ切替 / 再読込) 等で stop 系 callback が
+  // 来ない場合でも、ポインタを離した / フォーカスを失った時点で必ず解除する。
+  // pointerup は React Flow (d3-drag) の mouseup によるドラッグ終了処理より先に届くので、
+  // 最終 position 通知の吸着を潰さないよう次のタスクで解除する
+  useEffect(() => {
+    const reset = (): void => {
+      mouseDraggingRef.current = false;
+    };
+    const resetLater = (): void => {
+      window.setTimeout(reset, 0);
+    };
+    window.addEventListener("pointerup", resetLater);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("pointerup", resetLater);
+      window.removeEventListener("blur", reset);
+    };
+  }, []);
+  // グリッド吸着の寸法算出用 registry (未取得なら undefined)。依存配列が [reactFlow] の
+  // 右クリック複製 effect や非同期のライブラリ drop からも最新値を読めるよう ref に置く
+  const registryMapRef = useRef<RegistryIndex | undefined>(undefined);
+  registryMapRef.current = registry !== undefined ? registryMap : undefined;
 
   // リファレンスツール風: ノード上で右クリックドラッグ = そのノードをコピーしてカーソルに追従。
   // 空エリアで右クリックドラッグの場合は ``panOnDrag = [1, 2]`` 経由で React Flow が
@@ -293,6 +325,8 @@ export function DiagramCanvas({
       startClientY: number;
       origX: number;
       origY: number;
+      /** 複製先の既定寸法 (グリッド吸着用、求まらなければ吸着しない)。 */
+      size: BlockSize | null;
     } | null = null;
 
     const onMouseDown = (e: MouseEvent): void => {
@@ -349,6 +383,14 @@ export function DiagramCanvas({
         startClientY: e.clientY,
         origX: origPos.x,
         origY: origPos.y,
+        // 複製先は layout の w/h (手動リサイズ) を引き継がないので、複製元ではなく
+        // 複製先の既定寸法で吸着する
+        size: newBlockSize(
+          model,
+          { id: newId, type: origBlock.type, params: clonedParams },
+          registryMapRef.current,
+          lastSeenBlockMetadata(),
+        ),
       };
     };
 
@@ -357,10 +399,11 @@ export function DiagramCanvas({
       const zoom = reactFlow.getZoom() || 1;
       const dx = (e.clientX - dragState.startClientX) / zoom;
       const dy = (e.clientY - dragState.startClientY) / zoom;
-      updateBlockPosition(dragState.newId, {
-        x: dragState.origX + dx,
-        y: dragState.origY + dy,
-      });
+      const raw = { x: dragState.origX + dx, y: dragState.origY + dy };
+      updateBlockPosition(
+        dragState.newId,
+        dragState.size ? snapCenterToGrid(raw, dragState.size) : raw,
+      );
     };
 
     const onMouseUp = (): void => {
@@ -757,6 +800,14 @@ export function DiagramCanvas({
 
   // ---------- ハンドラ ----------
 
+  // グリッド吸着に使うブロック寸法 (描画と同じ値)
+  const nodeSizeById = new Map<string, BlockSize>();
+  for (const n of baseNodes) {
+    if (n.width !== undefined && n.height !== undefined) {
+      nodeSizeById.set(n.id, { width: n.width, height: n.height });
+    }
+  }
+
   const onNodesChange = (changes: NodeChange[]): void => {
     // 選択変更 + position 変更ともに **バッチで 1 回の store 書き込み** に集約する。
     // 個別 set だと複数選択ドラッグ中に「一部 node は新座標 / 一部は旧座標」の中間
@@ -780,11 +831,14 @@ export function DiagramCanvas({
         // 書き戻さないと、props の元位置にスナップバックする。auto-save の debounce
         // (500ms) でサーバ負荷は変わらない。複数 nodes の更新は positionUpdates に
         // 集約し、ループ後に 1 回の applyEditingModel で書き込む。
-        positionUpdates.push({
-          id: ch.id,
-          x: ch.position.x,
-          y: ch.position.y,
-        });
+        // マウスドラッグ中 (終了時の最終通知を含む) だけブロック中心をグリッドに吸着
+        // させる。矢印キーの微調整とリサイズに伴う位置変更は吸着しない。
+        const size = nodeSizeById.get(ch.id);
+        const pos =
+          (ch.dragging === true || mouseDraggingRef.current) && size
+            ? snapCenterToGrid(ch.position, size)
+            : ch.position;
+        positionUpdates.push({ id: ch.id, x: pos.x, y: pos.y });
       } else if (ch.type === "remove") {
         removeBlockFromEditing(ch.id);
         // 削除されたブロックが selection に残っていると ParameterPanel が
@@ -923,9 +977,16 @@ export function DiagramCanvas({
           const subType = detail.subsystem.type;
           const newId = generateUniqueId(subType, existingIds);
           // params は ``Subsystem.to_dict()`` の出力をそのまま使う (= byte-identical)。
+          const newBlock = { id: newId, type: subType, params: detail.subsystem.params };
           addBlockToEditing(
-            { id: newId, type: subType, params: detail.subsystem.params },
-            position,
+            newBlock,
+            snapNewBlockPosition(
+              m,
+              newBlock,
+              position,
+              registryMapRef.current,
+              lastSeenBlockMetadata(),
+            ),
           );
           useAppStore.getState().selectNode(newId);
         })
@@ -957,9 +1018,16 @@ export function DiagramCanvas({
     // ADR-0021 §(4): 現在 path の scope 内の id だけと衝突しないようにする
     const existingIds = new Set(pathView.blocks.map((b) => b.id));
     const newId = generateUniqueId(typePath, existingIds);
+    const newBlock = { id: newId, type: typePath, params: defaultParams };
     addBlockToEditing(
-      { id: newId, type: typePath, params: defaultParams },
-      position,
+      newBlock,
+      snapNewBlockPosition(
+        editingModel,
+        newBlock,
+        position,
+        registryMapRef.current,
+        lastSeenBlockMetadata(),
+      ),
     );
     // v0.26.0 リファレンスツールの auto-connect-on-edge: drop 直後に block が edge 上に
     // 載ったら自動接続。store は同期 set なので getState で最新を読める。
@@ -1202,6 +1270,7 @@ export function DiagramCanvas({
         // ノードの transition を切る (= 複数選択ドラッグでも追従遅延が起きない)。
         onNodeDragStart={(event, node) => {
           document.body.classList.add("flode-dragging");
+          mouseDraggingRef.current = true;
           if (!event.shiftKey || !editingModel) return;
           const ids = new Set(
             useAppStore.getState().selectedNodeIds.length > 0
@@ -1216,15 +1285,18 @@ export function DiagramCanvas({
         }}
         onNodeDragStop={(_event, node) => {
           document.body.classList.remove("flode-dragging");
+          mouseDraggingRef.current = false;
           // v0.26.0: 移動後の位置で auto-connect-on-edge を試行
           // (= 孤立ブロックを wire の上に置いたケース)
           tryAutoSplice(node.id);
         }}
         onSelectionDragStart={() => {
           document.body.classList.add("flode-dragging");
+          mouseDraggingRef.current = true;
         }}
         onSelectionDragStop={() => {
           document.body.classList.remove("flode-dragging");
+          mouseDraggingRef.current = false;
         }}
         onPaneClick={() => {
           // pane クリックは選択解除 + auto-connect 中断

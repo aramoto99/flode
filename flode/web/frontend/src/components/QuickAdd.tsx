@@ -13,8 +13,11 @@ import {
   localizedDisplayName,
   searchableDisplayNames,
 } from "../lib/blockI18n";
+import { snapNewBlockPosition } from "../lib/gridSnap";
 import { generateUniqueId, buildDefaultParams } from "../lib/idGenerator";
 import { resolveBlocksAtPath } from "../lib/pathResolver";
+import { indexRegistry } from "../lib/portShapeValidate";
+import { lastSeenBlockMetadata } from "../lib/userBlockModel";
 import { isUserBlock, userBlockCategory } from "../lib/userBlocks";
 import { addBlockToEditing, useAppStore } from "../store/appStore";
 
@@ -133,15 +136,22 @@ export function QuickAdd({
       return;
     }
     const newId = generateUniqueId(meta.type_path, existingIds);
+    const newBlock = {
+      id: newId,
+      type: meta.type_path,
+      params: buildDefaultParams(meta.params_spec, {
+        isContainer: meta.is_container,
+      }),
+    };
     addBlockToEditing(
-      {
-        id: newId,
-        type: meta.type_path,
-        params: buildDefaultParams(meta.params_spec, {
-          isContainer: meta.is_container,
-        }),
-      },
-      { x: flowX, y: flowY },
+      newBlock,
+      snapNewBlockPosition(
+        model,
+        newBlock,
+        { x: flowX, y: flowY },
+        data !== undefined ? indexRegistry(data.blocks) : undefined,
+        lastSeenBlockMetadata(),
+      ),
     );
     state.selectNode(newId);
     onClose();
