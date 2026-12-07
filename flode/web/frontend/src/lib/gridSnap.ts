@@ -7,10 +7,10 @@
 
 import type { BlockEntry, FlwModel } from "../types/api";
 import { modelToDiagram } from "./diagramConverter";
+import { GRID_SIZE } from "./grid";
 import type { RegistryIndex } from "./userBlockModel";
 
-/** 吸着グリッドの間隔 (px)。ブロック寸法の 8px モジュール (blockShapes) と揃える。 */
-export const GRID_SIZE = 8;
+export { GRID_SIZE };
 
 /** ブロックの寸法 (px)。 */
 export interface BlockSize {

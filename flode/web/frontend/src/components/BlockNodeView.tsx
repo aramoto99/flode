@@ -46,6 +46,7 @@ import {
 } from "../lib/blockTypes";
 import { dtypeForPort, useDtypeResolution } from "../lib/dtypeResolution";
 import { resolveControlSlots } from "../lib/dynamicPorts";
+import { portCenterY, portTopPct } from "../lib/portLayout";
 import { getCachedPythonSpec } from "../lib/pythonFunctionSpec";
 import type { BlockNodeData, UserBlockNodeInfo } from "../lib/diagramConverter";
 import { useBlockRenameEditor } from "../lib/useBlockRename";
@@ -112,8 +113,8 @@ function collectSubsystemPortLabels(
 /**
  * ポート脇ラベル描画 (SPEC-0022 §機能要件 7 / SPEC-0024 で一般化)。
  *
- * y 位置は handle の等分配式 (`((i+1)*100)/(n+1)`、inputHandlePosition /
- * outputHandlePosition と同じ分母) に揃える。入力=内側左寄せ / 出力=内側右寄せ、
+ * y 位置は handle と同じ ``portTopPct`` (inputHandlePosition / outputHandlePosition
+ * と同じ式) に揃える。入力=内側左寄せ / 出力=内側右寄せ、
  * flip 時は左右を入れ替える (テキスト自体は反転しない)。長いラベルは CSS 幅で
  * truncate し、`title` 属性で全体を出す。ブロック幅は自動拡張しない (Q5)。
  *
@@ -124,11 +125,14 @@ function collectSubsystemPortLabels(
 function PortSideLabels({
   labels,
   flipped,
+  height,
   testIdPrefix = "subsystem",
   maxWidth = "45%",
 }: {
   labels: SubsystemPortLabelInfo;
   flipped: boolean;
+  /** ブロックの高さ (px)。ポート位置の算出に使う。 */
+  height: number;
   testIdPrefix?: string;
   maxWidth?: string;
 }): JSX.Element {
@@ -145,7 +149,7 @@ function PortSideLabels({
           className={labelCls}
           title={label}
           style={{
-            top: `${((portIdx + 1) * 100) / (labels.nDataIn + 1)}%`,
+            top: `${portTopPct(portIdx, labels.nDataIn, height)}%`,
             maxWidth,
             ...inputSide,
           }}
@@ -160,7 +164,7 @@ function PortSideLabels({
           className={labelCls}
           title={label}
           style={{
-            top: `${((portIdx + 1) * 100) / (labels.nOut + 1)}%`,
+            top: `${portTopPct(portIdx, labels.nOut, height)}%`,
             maxWidth,
             ...outputSide,
           }}
@@ -342,6 +346,7 @@ export function BlockNodeView({
             nIn={nIn}
             nOut={nOut}
             flipped={flipped}
+            height={shape.height}
           />
         ) : (
           <ShapeContent
@@ -621,12 +626,15 @@ function UserBlockContent({
   nIn,
   nOut,
   flipped,
+  height,
 }: {
   info: UserBlockNodeInfo;
   typePath: string;
   nIn: number;
   nOut: number;
   flipped: boolean;
+  /** ブロックの高さ (px)。ポート名ラベルの位置算出に使う。 */
+  height: number;
 }): JSX.Element {
   const { t, i18n } = useTranslation();
   const placeholder = info.kind === "placeholder";
@@ -675,6 +683,7 @@ function UserBlockContent({
         <PortSideLabels
           labels={labels}
           flipped={flipped}
+          height={height}
           testIdPrefix="userblock"
           maxWidth="30%"
         />
@@ -776,7 +785,7 @@ function ShapeContent({
               key={i}
               className="absolute -translate-y-1/2 font-mono text-[10px] font-bold leading-none text-slate-800"
               style={{
-                top: `${((i + 1) * 100) / (n + 1)}%`,
+                top: `${portTopPct(i, n, shape.height)}%`,
                 // 円の輪郭の内側、左寄せ (= ポート chevron の真横)
                 left: "22%",
               }}
@@ -910,7 +919,11 @@ function ShapeContent({
           </div>
         )}
         {hasLabels && (
-          <PortSideLabels labels={portLabels} flipped={flipped} />
+          <PortSideLabels
+            labels={portLabels}
+            flipped={flipped}
+            height={shape.height}
+          />
         )}
       </>
     );
@@ -1058,6 +1071,9 @@ function ShapeContent({
       typeof threshold === "number" ? formatNumber(threshold) : "0";
     const middleLabel = `${opSymbol} ${thrText}`;
     const portLabels = ["T", middleLabel, "F"];
+    // T / F 接点の y はポート (上 / 下) と揃える
+    const yTrue = portCenterY(0, 3, shape.height);
+    const yFalse = portCenterY(2, 3, shape.height);
     return (
       <div className="pointer-events-none absolute inset-0">
         {/* per-port ラベル (左寄せ) */}
@@ -1067,14 +1083,14 @@ function ShapeContent({
             className={`absolute left-1 -translate-y-1/2 font-mono leading-none text-slate-800 ${
               i === 1 ? "text-[9px]" : "text-[10px] font-bold"
             }`}
-            style={{ top: `${((i + 1) * 100) / (3 + 1)}%` }}
+            style={{ top: `${portTopPct(i, 3, shape.height)}%` }}
           >
             {label}
           </span>
         ))}
         {/* v0.35.10: ブロック実寸を viewBox に使って circle / line を絶対 px で
             描画する。これで縦長/横長どちらにリサイズしても接点は完全な円、線は
-            均一太さを保ち、かつポート y 位置 (= (i+1)/(n+1)) とぴったり揃う
+            均一太さを保ち、かつポート y 位置 (= portCenterY) とぴったり揃う
             (ユーザー指摘「横に拡大したときも考えてる?」)。 */}
         <svg
           width={shape.width}
@@ -1090,7 +1106,7 @@ function ShapeContent({
           {/* T 接点 (= 上ポート y 位置、ブロック右寄り 60% 位置) */}
           <circle
             cx={shape.width * 0.6}
-            cy={shape.height * 0.25}
+            cy={yTrue}
             r="3.5"
             fill="currentColor"
             stroke="none"
@@ -1098,7 +1114,7 @@ function ShapeContent({
           {/* F 接点 (= 下ポート y 位置、同じ x) */}
           <circle
             cx={shape.width * 0.6}
-            cy={shape.height * 0.75}
+            cy={yFalse}
             r="3.5"
             fill="currentColor"
             stroke="none"
@@ -1116,7 +1132,7 @@ function ShapeContent({
             x1={shape.width - 8}
             y1={shape.height * 0.5}
             x2={shape.width * 0.6}
-            y2={shape.height * 0.25}
+            y2={yTrue}
           />
         </svg>
       </div>
@@ -1185,7 +1201,7 @@ function ShapeContent({
           <span
             key={i}
             className="absolute left-1 -translate-y-1/2 font-mono text-[12px] font-bold leading-none text-slate-800"
-            style={{ top: `${((i + 1) * 100) / (n + 1)}%` }}
+            style={{ top: `${portTopPct(i, n, shape.height)}%` }}
           >
             {s === "/" ? "÷" : "×"}
           </span>
@@ -1196,7 +1212,7 @@ function ShapeContent({
 
   // v0.35.2: Add: リファレンスツール流に **各入力ポート位置に signs を表示**。
   // signs="++" なら + + / "+-" なら + - 等。入力ポートの y 位置は
-  // ``inputHandlePosition`` と同じ ``(i+1)/(n+1)`` 等分配で揃える。
+  // ``inputHandlePosition`` と同じ ``portTopPct`` で揃える。
   if (typePath.endsWith(".Add")) {
     const signs =
       typeof (paramsRaw as Record<string, unknown>).signs === "string"
@@ -1209,7 +1225,7 @@ function ShapeContent({
           <span
             key={i}
             className="absolute left-1 -translate-y-1/2 font-mono text-[12px] font-bold leading-none text-slate-800"
-            style={{ top: `${((i + 1) * 100) / (n + 1)}%` }}
+            style={{ top: `${portTopPct(i, n, shape.height)}%` }}
           >
             {s === "-" ? "−" : "+"}
           </span>
@@ -1283,6 +1299,7 @@ function ShapeContent({
           <PortSideLabels
             labels={pfLabels}
             flipped={flipped}
+            height={shape.height}
             testIdPrefix="pythonfunction"
             maxWidth="30%"
           />
@@ -1540,18 +1557,17 @@ function inputHandlePosition(
   ) {
     return {
       position: Position.Left,
-      pos: { axis: "y", topPct: ((i + 1) * 100) / (n + 1) },
+      pos: { axis: "y", topPct: portTopPct(i, n, shape.height) },
     };
   }
-  // control slot を除いたデータ入力本数で等分配する (= 末尾 control slot 分の
-  // 縦間隔が空かないように)。control なしのときは従来通り n で等分配。
+  // control slot を除いたデータ入力本数で並べる (= 末尾 control slot 分の
+  // 縦間隔が空かないように)。control なしのときは従来通り n で並べる。
   const nControl =
     (controlSlots.hasTrigger ? 1 : 0) + (controlSlots.hasEnable ? 1 : 0);
   const dataN = n - nControl;
-  const denom = dataN < 1 ? n + 1 : dataN + 1;
   return {
     position: Position.Left,
-    pos: { axis: "y", topPct: ((i + 1) * 100) / denom },
+    pos: { axis: "y", topPct: portTopPct(i, dataN < 1 ? n : dataN, shape.height) },
   };
 }
 
@@ -1572,7 +1588,7 @@ function outputHandlePosition(
   }
   return {
     position: Position.Right,
-    pos: { axis: "y", topPct: ((i + 1) * 100) / (n + 1) },
+    pos: { axis: "y", topPct: portTopPct(i, n, shape.height) },
   };
 }
 

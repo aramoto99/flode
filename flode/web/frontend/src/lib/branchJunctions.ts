@@ -23,6 +23,7 @@ import {
   type Point,
 } from "./edgeRectIntersect";
 import { findJunctionPoints } from "./junctionDots";
+import { portCenterY } from "./portLayout";
 import type { BranchWaypoint, BranchWaypointDict } from "../types/api";
 
 /** 幹線方向の軸。"x" = 水平幹線 (Right/Left 出力)、"y" = 縦幹線 (Top/Bottom 出力)。 */
@@ -101,12 +102,12 @@ export function reconstructVia(
   return axis === "x" ? { x: clamped, y: sy } : { x: sx, y: clamped };
 }
 
-/** source 出力点 (sx, sy) を computeStepEdgePolyline と同じ式で求める。 */
+/** source 出力点 (sx, sy) を computeStepEdgePolyline と同じ式で求める
+ *  (描画との既知の乖離も同じ。computeStepEdgePolyline の JSDoc 参照)。 */
 function sourceOutputPoint(src: EdgeEndpointNode, srcHandleIdx: number): Point {
   const flipped = src.flipped ?? false;
   const sx = src.position.x + (flipped ? 0 : src.width);
-  const sy =
-    src.position.y + ((srcHandleIdx + 1) * src.height) / (src.nOutputs + 1);
+  const sy = src.position.y + portCenterY(srcHandleIdx, src.nOutputs, src.height);
   return { x: sx, y: sy };
 }
 
@@ -121,7 +122,7 @@ function targetTrunkCoord(
     return dst.position.x + (flipped ? dst.width : 0);
   }
   // 縦幹線 (将来): 入力辺の Y。現状到達しない。
-  return dst.position.y + ((dstHandleIdx + 1) * dst.height) / (dst.nInputs + 1);
+  return dst.position.y + portCenterY(dstHandleIdx, dst.nInputs, dst.height);
 }
 
 /**

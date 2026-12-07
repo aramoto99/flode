@@ -5,6 +5,8 @@
 // flode 側で onSelectionEnd の最終 userSelectionRect を取り、edge の step
 // polyline と矩形の交差判定を自前で行うために本モジュールを使う。
 
+import { portCenterY } from "./portLayout";
+
 export interface Point {
   x: number;
   y: number;
@@ -180,8 +182,13 @@ export interface EdgeEndpointNode {
  * 2 ノードと port index から、レンダリング済みの step edge と同じ polyline
  * (4 点 = 3 セグメント) を flow 座標で計算する。
  *
- * Handle Y は ``BlockNodeView`` の uniform 配置式 ``(idx+1)*h/(n+1)`` に合わせる
- * (= triangle-r / circle shape は nOut=1 なので同式で ``h/2`` を返し、結果一致)。
+ * Handle Y は ``BlockNodeView`` と同じ ``portCenterY`` で求める
+ * (= triangle-r / circle shape は nOut=1 なので ``h/2`` を返し、結果一致)。
+ *
+ * 既知の乖離 (本修正以前から存在): Subsystem の制御スロット (Trigger / Enable) を
+ * 持つブロックでは、描画は制御スロットを除いたデータ入力数で並べるが、ここでは
+ * ``nInputs`` (制御スロット込み) で計算する。また不整合なモデルで nOut ≥ 2 になった
+ * triangle-r / circle の出力は、描画では常に中央だがここでは並べて計算する。
  * Handle X はブロックの左右辺 (= ``BranchableEdge`` の ``adjustToBorder`` 後の
  * 描画端点) と一致させる。
  */
@@ -197,12 +204,8 @@ export function computeStepEdgePolyline(
   // 非反転: output = 右辺、input = 左辺。反転: output = 左辺、input = 右辺。
   const sx = src.position.x + (srcFlipped ? 0 : src.width);
   const tx = dst.position.x + (dstFlipped ? dst.width : 0);
-  const sy =
-    src.position.y +
-    ((srcHandleIdx + 1) * src.height) / (src.nOutputs + 1);
-  const ty =
-    dst.position.y +
-    ((dstHandleIdx + 1) * dst.height) / (dst.nInputs + 1);
+  const sy = src.position.y + portCenterY(srcHandleIdx, src.nOutputs, src.height);
+  const ty = dst.position.y + portCenterY(dstHandleIdx, dst.nInputs, dst.height);
   // ADR-0057: 手動分岐点 (via) があれば必ず経由する Z 折れを返す (= 描画と ● 算出
   // の幾何 SSOT)。via 無しは従来の midX 近似 (後方互換)。
   return getStepEdgePolyline(sx, sy, tx, ty, via);

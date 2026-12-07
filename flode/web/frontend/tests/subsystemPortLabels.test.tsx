@@ -87,7 +87,7 @@ describe("Subsystem 外面ポートラベル (SPEC-0022 Q5、2026-08-25 Q6 撤�
     );
   });
 
-  it("既定・rename 済ポートが混在しても全ポート表示、y は handle 等分配式に一致", () => {
+  it("既定・rename 済ポートが混在しても全ポート表示、y は handle と同じ配置", () => {
     const { getByTestId } = renderSubsystem([
       { id: "Inport_0", type: INPORT, params: { port_idx: 0 } }, // 既定 → 表示
       { id: "速度", type: INPORT, params: { port_idx: 1 } },
@@ -97,8 +97,8 @@ describe("Subsystem 外面ポートラベル (SPEC-0022 Q5、2026-08-25 Q6 撤�
     const inLabel = getByTestId("subsystem-port-label-in-1");
     expect(inLabel.textContent).toBe("速度");
     expect(inLabel.title).toBe("速度");
-    // nDataIn=2 → top = ((1+1)*100)/(2+1)%
-    expect(inLabel.style.top).toBe(`${(2 * 100) / 3}%`);
+    // 高さ 80・nDataIn=2 → 中心 40 ± 16 = 24 / 56px (= 70%)
+    expect(inLabel.style.top).toBe("70%");
     expect(inLabel.style.left).toBe("4px");
     const outLabel = getByTestId("subsystem-port-label-out-0");
     expect(outLabel.textContent).toBe("トルク");

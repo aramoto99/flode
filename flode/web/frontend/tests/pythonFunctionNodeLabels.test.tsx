@@ -1,6 +1,6 @@
 // SPEC-0024 / ADR-0074 §論点 6: PythonFunction ノードのポート名ラベル描画。
 // - introspect 結果 (cache) から描く、無名 (空文字) は非表示
-// - y は handle 等分配式、flip で左右反転
+// - y は handle と同じ配置 (portTopPct)、flip で左右反転
 // - ラベルがあるときだけ glyph を w-[36%] に縮める (30+36+30 ≤ 100 の幾何不変式)
 // - Subsystem の既存 testid (subsystem-port-label-*) は不変 (回帰は subsystemPortLabels.test.tsx)
 
@@ -98,13 +98,14 @@ describe("PythonFunction ポート名ラベル (SPEC-0024)", () => {
     expect(getByTestId("pythonfunction-port-label-out-0").textContent).toBe("トルク");
   });
 
-  it("y は handle 等分配式 (((i+1)*100)/(n+1))、maxWidth 30%", () => {
+  it("y は handle と同じグリッド整列配置 (portTopPct)、maxWidth 30%", () => {
     putPythonSpec(CODE, spec({ input_names: ["a", "b"] }));
     const { getByTestId } = renderNode();
     const in0 = getByTestId("pythonfunction-port-label-in-0");
     const in1 = getByTestId("pythonfunction-port-label-in-1");
-    expect(in0.style.top).toBe(`${(1 * 100) / 3}%`);
-    expect(in1.style.top).toBe(`${(2 * 100) / 3}%`);
+    // 高さ 40・2 ポート → 中心 20 ± 8 = 12 / 28px
+    expect(in0.style.top).toBe("30%");
+    expect(in1.style.top).toBe("70%");
     expect(in0.style.maxWidth).toBe("30%");
     expect(in0.style.left).toBe("4px");
   });

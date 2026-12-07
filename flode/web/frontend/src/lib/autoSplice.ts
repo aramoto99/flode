@@ -17,6 +17,7 @@
 import type { BlockMetadata } from "../types/api";
 import { getBlockShape, type BlockShape } from "./blockShapes";
 import { resolvePortCounts } from "./dynamicPorts";
+import { portCenterY } from "./portLayout";
 
 /** マッチ判定の許容距離 (px)。block 中心と edge セグメントの y 差 / x 範囲の余裕。 */
 export const SPLICE_TOLERANCE_PX = 10;
@@ -54,18 +55,18 @@ export interface SpliceCandidate {
  */
 function inputHandleY(shape: BlockShape, h: number, idx: number, n: number): number {
   // BlockNodeView の inputHandlePosition と同じロジック (= 全 shape kind で
-  // 左辺等間隔配置)。code-reviewer MUST 修正: 旧コードは shape kind ごとに
+  // 左辺にグリッド整列配置、portCenterY)。code-reviewer MUST 修正: 旧コードは shape kind ごとに
   // 同一式を返す dead if 分岐で、将来 BlockNodeView が shape 依存になった時に
   // ここの更新が漏れて auto-splice が誤判定する罠だったため統一。
   void shape;
-  return ((idx + 1) * h) / (n + 1);
+  return portCenterY(idx, n, h);
 }
 
 function outputHandleY(shape: BlockShape, h: number, idx: number, n: number): number {
   if (shape.kind === "triangle-r" || shape.kind === "circle") {
     return h / 2;
   }
-  return ((idx + 1) * h) / (n + 1);
+  return portCenterY(idx, n, h);
 }
 
 function blockEffectiveSize(
