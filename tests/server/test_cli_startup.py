@@ -231,6 +231,30 @@ class TestMainStartupIntegration:
         main([])
         mock_browser_thread.assert_called_once()
 
+    @pytest.mark.parametrize(
+        ("argv", "expected"),
+        [
+            pytest.param([], False, id="default-off"),
+            pytest.param(["--access-log"], True, id="flag-on"),
+        ],
+    )
+    def test_access_log_passed_to_uvicorn(
+        self,
+        tmp_path: Path,
+        isolated_home: Path,
+        mock_uvicorn,
+        mock_browser_thread,
+        monkeypatch: pytest.MonkeyPatch,
+        argv: list[str],
+        expected: bool,
+    ) -> None:
+        """HTTP access log は既定 OFF、``--access-log`` でだけ uvicorn に有効化を渡す。"""
+        monkeypatch.chdir(tmp_path)
+        main(argv)
+        mock_uvicorn.assert_called_once()
+        _, kwargs = mock_uvicorn.call_args
+        assert kwargs["access_log"] is expected
+
     def test_no_browser_flag_skips_thread(
         self,
         tmp_path: Path,

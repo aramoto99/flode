@@ -325,6 +325,16 @@ def _build_parser() -> argparse.ArgumentParser:
             "background use). Default is to open it. SPEC-0021."
         ),
     )
+    # GUI は編集のたびに dtype 解決・自動保存を debounce 付きで叩くため、uvicorn 既定の
+    # 1 リクエスト 1 行の access log はコンソールを埋め尽くす。既定 OFF、デバッグ時だけ有効化。
+    parser.add_argument(
+        "--access-log",
+        action="store_true",
+        help=(
+            "Print one log line per HTTP request (uvicorn access log). "
+            "Off by default because the GUI sends requests on every edit."
+        ),
+    )
     # SPEC-0004: 設定ファイル機能
     parser.add_argument(
         "--config",
@@ -678,7 +688,13 @@ def main(argv: list[str] | None = None) -> None:
     # SPEC-0021 §1: ブラウザ自動オープン (listen 確立を確認してから開く)
     if open_browser:
         _launch_browser_thread(host, port)
-    uvicorn.run(app, host=host, port=port, log_config=_uvicorn_log_config())
+    uvicorn.run(
+        app,
+        host=host,
+        port=port,
+        log_config=_uvicorn_log_config(),
+        access_log=bool(args.access_log),
+    )
 
 
 if __name__ == "__main__":

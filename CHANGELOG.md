@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `flode` のコンソールに HTTP のアクセスログ (`POST /api/v1/models/resolve-dtypes ... 200 OK` などの
+  1 リクエスト 1 行) を既定で出さない。画面は編集のたびに型の解決・自動保存・ファイル一覧の更新を
+  送るため、コンソールが埋まっていた。起動メッセージ・警告・エラーはこれまでどおり出る。
+  アクセスログを見たいときは `flode --access-log` で起動する (外部変更確認の 304 は引き続き出さない)
+
 ## [0.70.1] - 2026-11-19
 
 ### Fixed
